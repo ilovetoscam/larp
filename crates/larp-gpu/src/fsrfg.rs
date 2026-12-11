@@ -471,6 +471,7 @@ mod rc4_hardware_tests {
     #[test]
     #[ignore = "requires a D3D12 device and the RC4 AMD 3.1.6 runtime"]
     fn rc4_replaces_both_frame_interpolation_passes() {
+        ffx::prepare(ffx::Library::Amd).expect("load the AMD FidelityFX runtime");
         let format = DXGI_FORMAT_R8G8B8A8_UNORM;
         let context = Context::make(ffx::Library::Amd, [1920, 1080], format, [960, 544],
             flags(true, false, false, format)).expect("create AMD frame generation context");
