@@ -11172,9 +11172,15 @@ impl Host {
     /// against concurrent `ExecuteCommandLists`/`Signal` on `queues[GRAPHICS]`.
     pub(crate) fn present_swap_chain(&self, swap_chain: &IDXGISwapChain3) -> windows::core::HRESULT {
         with_graphics_lock_for(&self.graphics_queue_lock, crate::queues::GRAPHICS, || {
+            let (interval, flags) = present_parameters(self.vsync(), TEARING.load(Ordering::Relaxed));
             // SAFETY: valid swap chain created on `self.queues[GRAPHICS]`.
-            unsafe { swap_chain.Present(0, present_flags()) }
+            unsafe { swap_chain.Present(interval, flags) }
         })
+    }
+
+    fn vsync(&self) -> bool {
+        static VSYNC: OnceLock<bool> = OnceLock::new();
+        *VSYNC.get_or_init(|| larp_core::switch::on("LARP_VSYNC") && !on_wine() && self.is_amd())
     }
 
     pub(crate) fn run_own(&self, list: &ID3D12GraphicsCommandList, fence: &ID3D12Fence, value: u64) -> windows::core::Result<()> {
@@ -15203,9 +15209,21 @@ fn swap_chain_flags() -> DXGI_SWAP_CHAIN_FLAG {
     if TEARING.load(Ordering::Relaxed) { DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING } else { DXGI_SWAP_CHAIN_FLAG(0) }
 }
 
-/// The flags of a present at interval 0 ([`TEARING`]).
-pub(crate) fn present_flags() -> DXGI_PRESENT {
-    if TEARING.load(Ordering::Relaxed) { DXGI_PRESENT_ALLOW_TEARING } else { DXGI_PRESENT(0) }
+/// DXGI only accepts the tearing flag at sync interval zero.
+fn present_parameters(vsync: bool, tearing: bool) -> (u32, DXGI_PRESENT) {
+    match (vsync, tearing) {
+        (true, _) => (1, DXGI_PRESENT(0)),
+        (false, true) => (0, DXGI_PRESENT_ALLOW_TEARING),
+        (false, false) => (0, DXGI_PRESENT(0)),
+    }
+}
+
+#[test]
+fn vsync_waits_for_refresh_without_the_tearing_flag() {
+    assert_eq!(present_parameters(true, true), (1, DXGI_PRESENT(0)));
+    assert_eq!(present_parameters(true, false), (1, DXGI_PRESENT(0)));
+    assert_eq!(present_parameters(false, true), (0, DXGI_PRESENT_ALLOW_TEARING));
+    assert_eq!(present_parameters(false, false), (0, DXGI_PRESENT(0)));
 }
 
 struct Presenter {
