@@ -62,6 +62,8 @@ pub(crate) struct Shader {
     pub(crate) hash: String,
     container: Vec<u8>,
     translated: OnceLock<Option<Translated>>,
+    /// The original translation, recreated only when a replacement's pipeline is refused.
+    original: OnceLock<Option<Box<Translated>>>,
     /// A pixel program's quad mask variant ([`Shader::quad_translated`]).
     quad: OnceLock<Option<Translated>>,
 }
@@ -111,6 +113,7 @@ fn shader_hashed(stage: &'static str, bytes: &[u8], full: blake3::Hash) -> Arc<S
                 hash: full.to_hex()[..16].to_owned(),
                 container: bytes.to_vec(),
                 translated: OnceLock::new(),
+                original: OnceLock::new(),
                 quad: OnceLock::new(),
             })
         })
@@ -138,6 +141,14 @@ pub(crate) struct Translated {
 }
 
 impl Shader {
+    fn original_translation(&self) -> Option<&Translated> {
+        let translated = self.translated()?;
+        if !translated.replaced {
+            return Some(translated);
+        }
+        self.original.get_or_init(|| translate(&self.container, false).ok().map(Box::new)).as_deref()
+    }
+
     /// The translation, made on first use; a shader that does not
     /// translate is logged once.
     pub(crate) fn translated(&self) -> Option<&Translated> {
@@ -389,6 +400,7 @@ pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
         hash: format!("{}-quad-mask", first.hash),
         container: Vec::new(),
         translated,
+        original: OnceLock::new(),
         quad: OnceLock::new(),
     }))
 }

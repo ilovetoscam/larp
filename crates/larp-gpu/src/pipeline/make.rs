@@ -605,7 +605,7 @@ fn passed_over_counted(skip: bool, released: bool) -> (bool, bool) {
 /// Forgets what this thread's last description left for the warm manifest
 /// (`super::blobs::take_last_name`, `super::samplers::take_run_own`), before
 /// [`Pending::make`] describes a pipeline: what it notes is that pipeline's.
-fn forget_described() {
+pub(super) fn forget_described() {
     let _ = super::blobs::take_last_name();
     let _ = super::samplers::take_run_own();
 }
@@ -3538,6 +3538,7 @@ mod tests {
             hash: name.to_owned(),
             container: Default::default(),
             translated: OnceLock::new(),
+            original: OnceLock::new(),
             quad: OnceLock::new(),
         });
         Arc::new(Pending::new(vec![shader], None))
@@ -3568,6 +3569,7 @@ mod tests {
             hash: name.to_owned(),
             container: Default::default(),
             translated: OnceLock::new(),
+            original: OnceLock::new(),
             quad: OnceLock::new(),
         })
     }

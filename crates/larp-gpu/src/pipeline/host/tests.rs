@@ -366,3 +366,17 @@ fn root_descriptor_flags_marks_only_read_only_layer_srvs_static_and_serializes()
     assert!(res.is_ok(), "root signature serialization failed: {res:?}");
     assert!(blob.is_some());
 }
+#[test]
+fn retry_only_primary_native_amd_pipelines_with_a_rejected_replacement() {
+    use super::rejected_replacement;
+    use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG, E_OUTOFMEMORY};
+    use windows::Win32::Graphics::Dxgi::DXGI_ERROR_DEVICE_REMOVED;
+
+    assert!(rejected_replacement(E_INVALIDARG, true, true, || true));
+    assert!(!rejected_replacement(E_INVALIDARG, true, true, || false));
+    assert!(!rejected_replacement(E_INVALIDARG, false, true, || unreachable!()));
+    assert!(!rejected_replacement(E_INVALIDARG, true, false, || unreachable!()));
+    for error in [E_FAIL, E_OUTOFMEMORY, DXGI_ERROR_DEVICE_REMOVED] {
+        assert!(!rejected_replacement(error, true, true, || unreachable!()));
+    }
+}
